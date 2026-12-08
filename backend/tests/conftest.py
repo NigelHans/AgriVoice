@@ -122,3 +122,12 @@ def _fresh_price_cache():
     clear_price_cache()
     yield
     clear_price_cache()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_request_limits():
+    # Request limits are counted in-process; every test starts with a clean count
+    from app.core.security import reset_request_limits
+    reset_request_limits()
+    yield
+    reset_request_limits()

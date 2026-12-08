@@ -77,7 +77,7 @@ export async function translateText(text: string, language: string): Promise<str
 // ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
-export type ApiErrorKind = "offline" | "timeout" | "unclear" | "serviceDown" | "server" | "unknown";
+export type ApiErrorKind = "offline" | "timeout" | "unclear" | "serviceDown" | "busy" | "server" | "unknown";
 
 /**
  * What kind of failure a request had, for translated UI messages (see i18n API_ERROR_KEYS).
@@ -91,6 +91,7 @@ export function classifyApiError(err: unknown): { kind: ApiErrorKind; status?: n
   const { status } = err.response;
   if (status === 400 || status === 422) return { kind: "unclear", status };
   if (status === 502) return { kind: "serviceDown", status };
+  if (status === 429) return { kind: "busy", status };   // backend request limit (core/security.py)
   return { kind: "server", status };
 }
 

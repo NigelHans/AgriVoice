@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     # When set, voice and chat require this value in the X-App-Key header (see core/security.py)
     APP_API_KEY: str = ""
 
+    # Request limits on voice, chat and translate (they spend Groq quota); see core/security.py
+    RATE_LIMIT_PER_MINUTE: int = 20     # per client
+    RATE_LIMIT_PER_DAY: int = 300       # per client
+    RATE_LIMIT_GLOBAL_PER_DAY: int = 5000   # all clients together: the backstop if a client dodges the per-client limit
+
     # Pull the latest WFP prices into Supabase in the background on startup
     PRICE_SYNC_ON_STARTUP: bool = True
 

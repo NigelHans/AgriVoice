@@ -32,6 +32,7 @@ export const API_ERROR_KEYS: Record<ApiErrorKind, StringKey> = {
   timeout: "error.timeout",
   unclear: "error.unclear",
   serviceDown: "error.serviceDown",
+  busy: "error.busy",
   server: "error.server",
   unknown: "error.unknown",
 };

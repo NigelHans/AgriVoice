@@ -25,6 +25,7 @@ CI (`.github/workflows/ci.yml`) runs the backend pytest suite, plus `tsc --noEmi
 ## Backend architecture
 
 - `app/main.py` mounts the routers under `/api/v1/{voice,chat,market,weather}`. On startup it launches `sync_all_prices` (WFP, then PSA) in a background thread, so the server accepts requests right away.
+- Voice and chat (which includes translate) are guarded by `core/security.py`: the app key first, then in-memory request limits per client (`CF-Connecting-IP`, set by Render's Cloudflare) per minute and per day, plus a daily cap for all clients together (`RATE_LIMIT_*` settings). A refused request returns 429 and counts against no limit. Counts reset on restart; `tests/conftest.py` resets them between tests.
 - Layering: `api/v1/*` routes → `services/*` → `core/` clients (`groq_client`, `supabase_client`, which are lazy singletons). Request and response models live in `schemas/`.
 - Errors: when Groq, Supabase or Open-Meteo fails, the service raises `core.errors.ExternalServiceError(service, detail)`, and a handler in `main.py` turns it into an HTTP 502. Raise this error rather than a bare exception. If Supabase credentials are missing, the backend also returns a 502.
 - Chat pipeline (`services/chat_service.py`): a small extraction model (`GROQ_EXTRACTION_MODEL`) parses the message into intent, crop and quantity. For negotiation or price intents it looks up the latest `market_prices` row and puts those facts into the prompt for the main LLM (`GROQ_LLM_MODEL`). The voice endpoint transcribes the audio first, then runs the same pipeline.

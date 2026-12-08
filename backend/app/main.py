@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.errors import ExternalServiceError
-from app.core.security import require_app_key
+from app.core.security import limit_requests, require_app_key
 from app.api.v1 import voice, chat, market, weather
 from app.services.price_sync import sync_all_prices
 
@@ -68,8 +68,10 @@ async def external_service_error_handler(request: Request, exc: ExternalServiceE
 # Routers
 # ---------------------------------------------------------------------------
 # Voice and chat spend Groq quota, so they need the app key (when configured); prices and weather stay open
-app.include_router(voice.router,   prefix="/api/v1/voice",   tags=["Voice"], dependencies=[Depends(require_app_key)])
-app.include_router(chat.router,    prefix="/api/v1/chat",    tags=["Chat"],  dependencies=[Depends(require_app_key)])
+# Key first, so requests without a valid key never use up the request limits
+GROQ_GUARDS = [Depends(require_app_key), Depends(limit_requests)]
+app.include_router(voice.router,   prefix="/api/v1/voice",   tags=["Voice"], dependencies=GROQ_GUARDS)
+app.include_router(chat.router,    prefix="/api/v1/chat",    tags=["Chat"],  dependencies=GROQ_GUARDS)
 app.include_router(market.router,  prefix="/api/v1/market",  tags=["Market"])
 app.include_router(weather.router, prefix="/api/v1/weather", tags=["Weather"])
 

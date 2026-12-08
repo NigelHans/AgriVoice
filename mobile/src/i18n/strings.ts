@@ -29,6 +29,7 @@ const en = {
   "error.timeout": "The server took too long to respond. Please try again.",
   "error.unclear": "Sorry, we couldn't understand that. Please try again.",
   "error.serviceDown": "The service is unavailable right now. Please try again later.",
+  "error.busy": "Too many questions for now. Please wait a moment and try again.",
   "error.server": "Server error ({status}). Please try again later.",
   "error.unknown": "Something went wrong. Please try again.",
 
@@ -227,6 +228,7 @@ const fil: Dictionary = {
   "error.timeout": "Masyadong matagal sumagot ang server. Subukan muli.",
   "error.unclear": "Paumanhin, hindi namin ito naintindihan. Subukan muli.",
   "error.serviceDown": "Hindi magamit ang serbisyo ngayon. Subukan muli mamaya.",
+  "error.busy": "Masyadong maraming tanong sa ngayon. Maghintay sandali at subukan muli.",
   "error.server": "May error sa server ({status}). Subukan muli mamaya.",
   "error.unknown": "May hindi inaasahang error. Subukan muli.",
 
@@ -418,6 +420,7 @@ const mixed: Dictionary = {
   "error.timeout": "Masyadong matagal sumagot ang server. Subukan muli. (The server took too long to respond.)",
   "error.unclear": "Hindi maintindihan ang tanong. Subukan muli. (The question could not be understood.)",
   "error.serviceDown": "May problema sa serbisyo. Please try again later.",
+  "error.busy": "Masyadong maraming tanong sa ngayon. Maghintay sandali. (Too many questions for now. Please wait a moment.)",
   "error.server": "May error sa server ({status}). Subukan muli mamaya. (Server error, please try again later.)",
   "error.unknown": "May hindi inaasahang error. Subukan muli. (Something went wrong. Please try again.)",
 

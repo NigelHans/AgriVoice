@@ -68,3 +68,23 @@ export function cropLabel(crop: string, language: string): string {
 export function cropSearchText(crop: string): string {
   return `${crop} ${LOCAL_CROP_NAMES[crop] ?? ""}`.toLowerCase();
 }
+
+export type CropCategory = "vegetables" | "fruits" | "roots" | "grains";
+
+// Everything not listed here is a vegetable (leafy and fruit vegetables, onions, garlic, ginger)
+const CROP_CATEGORIES: Record<string, CropCategory> = {
+  "Rice": "grains", "Well-milled Rice": "grains", "Special Rice": "grains",
+  "Sweet Corn": "grains", "White Corn": "grains", "Yellow Corn": "grains",
+  "Mung Bean": "grains", "Peanut": "grains",
+  "Potato": "roots", "Sweet Potato": "roots", "Cassava": "roots", "Taro": "roots",
+  "Purple Yam": "roots", "Radish": "roots", "Carrot": "roots",
+  "Lakatan Banana": "fruits", "Latundan Banana": "fruits", "Saba Banana": "fruits",
+  "Calamansi": "fruits", "Coconut": "fruits", "Carabao Mango": "fruits", "Indian Mango": "fruits",
+  "Avocado": "fruits", "Watermelon": "fruits", "Pineapple": "fruits", "Papaya": "fruits",
+  "Guava": "fruits", "Lanzones": "fruits", "Mandarin": "fruits", "Dalandan": "fruits",
+};
+
+export function cropCategory(crop: string): CropCategory {
+  return CROP_CATEGORIES[crop] ?? "vegetables";
+}
+

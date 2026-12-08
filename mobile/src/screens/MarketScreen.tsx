@@ -10,10 +10,11 @@ import Svg, { Polyline } from "react-native-svg";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { fetchMarketPrices, fetchPriceHistory } from "../services/api";
+import { CACHE_KEYS, formatSavedAt, loadCached, saveCached } from "../services/offlineCache";
 import { useRegion, getRegionLabel } from "../context/RegionContext";
 import { useLanguage } from "../context/LanguageContext";
-import { cropLabel, cropSearchText } from "../i18n/crops";
-import { useT, apiErrorMessage, type Translate, type UiMessage } from "../i18n";
+import { cropCategory, cropLabel, cropSearchText, type CropCategory } from "../i18n/crops";
+import { useT, apiErrorMessage, type StringKey, type Translate, type UiMessage } from "../i18n";
 import type { CropPrice } from "../types";
 import StatusView from "../components/StatusView";
 import Chip from "../components/Chip";
@@ -25,6 +26,19 @@ import PriceText, { formatAmount } from "../components/PriceText";
 import { colors, spacing, radius, type, fonts, themed } from "../theme";
 
 type Scope = "mine" | "all";
+type Category = "all" | CropCategory;
+
+const CATEGORIES: { key: Category; label: StringKey; icon: keyof typeof MaterialCommunityIcons.glyphMap }[] = [
+  { key: "all", label: "market.catAll", icon: "view-grid-outline" },
+  { key: "vegetables", label: "market.catVegetables", icon: "leaf" },
+  { key: "fruits", label: "market.catFruits", icon: "fruit-pear" },
+  { key: "roots", label: "market.catRoots", icon: "carrot" },
+  { key: "grains", label: "market.catGrains", icon: "rice" },
+];
+
+const isPriceList = (data: unknown): data is CropPrice[] =>
+  Array.isArray(data) && data.every((p) => typeof p?.crop_name === "string" && typeof p?.region === "string"
+    && typeof p?.price_per_kg === "number");
 
 export default function MarketScreen() {
   const t = useT();
@@ -33,6 +47,10 @@ export default function MarketScreen() {
   const [search, setSearch] = useState("");
   // "mine" filters on the exact saved region value; labels are display-only
   const [scope, setScope] = useState<Scope>("mine");
+  const [category, setCategory] = useState<Category>("all");
+  // When the prices on screen are the offline copy: the time they were saved; null once fresh
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const loadedFresh = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   // Stored as a key so it follows a language change; technical details go to console.warn
@@ -50,8 +68,11 @@ export default function MarketScreen() {
     try {
       const data = await fetchMarketPrices();
       if (id !== requestId.current) return;
+      loadedFresh.current = true;
       setPrices(data);
+      setSavedAt(null);
       setError(null);
+      saveCached(CACHE_KEYS.prices, data);
     } catch (err) {
       // Keep any prices already shown; the error is displayed instead of "no prices"
       console.warn("Could not load market prices", err);
@@ -65,7 +86,16 @@ export default function MarketScreen() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    // The offline copy shows at once; the network response replaces it when it arrives
+    loadCached(CACHE_KEYS.prices, isPriceList).then((cached) => {
+      if (!cached || loadedFresh.current) return;
+      setPrices(cached.data);
+      setSavedAt(cached.savedAt);
+      setLoading(false);
+    });
+    load();
+  }, []);
 
   // Full-screen retry: nothing is shown yet
   const retry = () => {
@@ -81,8 +111,9 @@ export default function MarketScreen() {
 
   // Derived on every render, so refreshes, searches and region changes always agree
   const inScope = useMemo(
-    () => (scope === "mine" ? prices.filter((p) => p.region === region) : prices),
-    [prices, scope, region]
+    () => prices.filter((p) => (scope === "all" || p.region === region)
+      && (category === "all" || cropCategory(p.crop_name) === category)),
+    [prices, scope, region, category]
   );
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -108,6 +139,16 @@ export default function MarketScreen() {
 
   const emptyMessage = () => {
     if (prices.length === 0) return <StatusView icon="leaf-outline" title={t("market.emptyDatabase")} />;
+    if (category !== "all" && inScope.length === 0) {
+      return (
+        <StatusView
+          icon="shapes-outline"
+          title={t("market.noneInCategory")}
+          actionLabel={t("market.catAll")}
+          onAction={() => setCategory("all")}
+        />
+      );
+    }
     if (scope === "mine" && inScope.length === 0) {
       return (
         <StatusView
@@ -157,6 +198,13 @@ export default function MarketScreen() {
         <Chip label={t("market.scopeAll")} icon="earth" selected={scope === "all"} onPress={() => setScope("all")} />
       </View>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}
+                  keyboardShouldPersistTaps="handled">
+        {CATEGORIES.map(({ key, label, icon }) => (
+          <Chip key={key} label={t(label)} icon={icon} selected={category === key} onPress={() => setCategory(key)} />
+        ))}
+      </ScrollView>
+
       {/* The region the list is for; tapping opens Settings, where the region is chosen */}
       {scope === "mine" && (
         <PressableScale
@@ -174,7 +222,9 @@ export default function MarketScreen() {
       {error && (
         <View style={styles.banner}>
           <MaterialCommunityIcons name="wifi-off" size={20} color={colors.danger} />
-          <Text style={styles.bannerText}>{t("market.refreshFailed")}</Text>
+          <Text style={styles.bannerText}>
+            {t("market.refreshFailed")}{savedAt ? ` ${t("common.savedAt", { date: formatSavedAt(savedAt) })}` : ""}
+          </Text>
           <Button label={t("common.retryShort")} variant="text" onPress={refresh} disabled={refreshing} />
         </View>
       )}
@@ -449,6 +499,7 @@ const styles = themed(() => StyleSheet.create({
                    borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   searchInput:   { flex: 1, ...type.body, color: colors.text, paddingVertical: spacing.sm },
   scopeRow:      { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  categoryRow:   { flexDirection: "row", gap: spacing.sm, paddingRight: spacing.md },
   regionLine:    { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 48 },
   regionName:    { ...type.body, fontFamily: fonts.bold, color: colors.text, flex: 1 },
   changeText:    { ...type.body, fontFamily: fonts.bold, color: colors.primary },

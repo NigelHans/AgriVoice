@@ -9,6 +9,7 @@ import { View, Text, ScrollView, StyleSheet, RefreshControl } from "react-native
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { fetchWeather } from "../services/api";
+import { CACHE_KEYS, formatSavedAt, loadCached, localIsoDate, saveCached } from "../services/offlineCache";
 import { useRegion, getRegionLabel } from "../context/RegionContext";
 import { useT, apiErrorMessage, type StringKey, type Translate, type UiMessage } from "../i18n";
 import type { DailyForecast } from "../types";
@@ -107,6 +108,13 @@ type Source =
   | { kind: "gps"; place: string }
   | { kind: "region"; region: string; reason: StringKey };
 type Phase = "locating" | "fetching" | "ready" | "error";
+type SavedWeather = { daily: DailyForecast[]; source: Source };
+
+const isSavedWeather = (data: unknown): data is SavedWeather => {
+  const value = data as SavedWeather | null;
+  return Array.isArray(value?.daily) && value.daily.every((day) => typeof day?.date === "string")
+    && (value.source?.kind === "gps" || value.source?.kind === "region");
+};
 
 export default function WeatherScreen() {
   const t = useT();
@@ -119,6 +127,10 @@ export default function WeatherScreen() {
   // Banner over an older forecast that is still shown
   const [refreshError, setRefreshError] = useState<UiMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // When the forecast on screen is the offline copy: the time it was saved; null once fresh
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  // A forecast is on screen (fresh or offline copy), so failures become a banner, not a full-screen error
+  const shown = useRef(false);
   const { region } = useRegion();
   // Only the latest request may update the screen
   const requestId = useRef(0);
@@ -146,8 +158,12 @@ export default function WeatherScreen() {
       const center = REGION_CENTERS[region];
       if (!center) {
         if (!isLatest()) return;
-        setError({ title: "weather.locationFailedTitle", message: { key: reason } });
-        setPhase("error");
+        if (shown.current) {
+          setRefreshError({ key: reason });
+        } else {
+          setError({ title: "weather.locationFailedTitle", message: { key: reason } });
+          setPhase("error");
+        }
         setRefreshing(false);
         return;
       }
@@ -155,7 +171,7 @@ export default function WeatherScreen() {
       next = { kind: "region", region, reason };
     }
     if (!isLatest()) return;
-    if (!background) setPhase("fetching");
+    if (!background && !shown.current) setPhase("fetching");
 
     try {
       const [data, place] = await Promise.all([
@@ -163,13 +179,17 @@ export default function WeatherScreen() {
         next.kind === "gps" ? lookupPlace(coords) : Promise.resolve(""),
       ]);
       if (!isLatest()) return;
+      const loaded: Source = next.kind === "gps" ? { kind: "gps", place } : next;
+      shown.current = true;
       setForecast(data.daily);
-      setSource(next.kind === "gps" ? { kind: "gps", place } : next);
+      setSource(loaded);
+      setSavedAt(null);
       setPhase("ready");
+      saveCached<SavedWeather>(CACHE_KEYS.weather, { daily: data.daily, source: loaded });
     } catch (err) {
       console.warn("Could not load weather forecast", err);
       if (!isLatest()) return;
-      if (background && phase === "ready") {
+      if (shown.current) {
         setRefreshError(apiErrorMessage(err));
       } else {
         setError({ title: "weather.forecastFailedTitle", message: apiErrorMessage(err) });
@@ -180,7 +200,20 @@ export default function WeatherScreen() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    // The offline copy shows at once (past days dropped); the network forecast replaces it
+    loadCached(CACHE_KEYS.weather, isSavedWeather).then((cached) => {
+      const today = localIsoDate();
+      const upcoming = cached?.data.daily.filter((day) => day.date >= today) ?? [];
+      if (!cached || upcoming.length === 0 || shown.current) return;
+      shown.current = true;
+      setForecast(upcoming);
+      setSource(cached.data.source);
+      setSavedAt(cached.savedAt);
+      setPhase("ready");
+    });
+    load();
+  }, []);
 
   // A forecast based on the region follows a region change made in Settings
   const isFirstRegion = useRef(true);
@@ -258,6 +291,7 @@ export default function WeatherScreen() {
           <MaterialCommunityIcons name="wifi-off" size={20} color={colors.danger} />
           <Text style={styles.bannerText}>
             {t("weather.refreshFailed")} {t(refreshError.key, refreshError.values)}
+            {savedAt ? ` ${t("common.savedAt", { date: formatSavedAt(savedAt) })}` : ""}
           </Text>
         </View>
       )}

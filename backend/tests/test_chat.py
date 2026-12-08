@@ -278,3 +278,15 @@ def test_backend_filipino_names_match_the_app():
     body = source[source.index("LOCAL_CROP_NAMES"):source.index("};")]
     assert dict(re.findall(r'^\s*"([^"]+)":\s*"([^"]+)",', body, re.M)) == LOCAL_CROP_NAMES
     assert set(LOCAL_CROP_NAMES) <= set(CROP_NAMES)
+
+
+def test_app_crop_categories_name_real_crops():
+    # mobile/src/i18n/crops.ts CROP_CATEGORIES: a typo would silently drop a crop into "vegetables"
+    import re
+    from pathlib import Path
+    from app.services.price_sync import CROP_NAMES
+
+    source = (Path(__file__).resolve().parents[2] / "mobile/src/i18n/crops.ts").read_text()
+    body = source[source.index("const CROP_CATEGORIES"):source.index("export function cropCategory")]
+    names = re.findall(r'"([^"]+)":\s*"(?:grains|roots|fruits)"', body)
+    assert len(names) == 30 and set(names) <= set(CROP_NAMES)

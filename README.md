@@ -63,17 +63,24 @@ python -m pytest
 
 #### Preview PSA retail price data
 
-Export the PSA OpenSTAT 2018-based retail Fruits or Fruit Vegetables table with
-geolocation and commodity as rows and periods as monthly columns (for example,
-`2026 November`). From the repository root, preview the NCR and CALABARZON pilot:
+`backend/import_psa_prices.py` turns PSA OpenSTAT retail prices into `market_prices` rows for
+29 crops that the UN-WFP sync doesn't cover, in all 17 app regions. It keeps the last 12 report
+months and prints JSON. It never connects to Supabase.
+
+On [OpenSTAT](https://openstat.psa.gov.ph/), open **Prices → 2018-based (New Geographic Code)**
+and export each retail table you need (tables 01–07: cereals to fruits) as CSV, with
+geolocation and commodity as rows and the months as columns (for example `2026 November`).
+Then, from the repository root:
 
 ```bash
-python backend/import_psa_prices.py fruits.csv vegetables.csv > psa-preview.json
+python backend/import_psa_prices.py cereals.csv rootcrops.csv fruits.csv > psa-preview.json
 ```
 
-The preview accepts avocado, watermelon, cucumber and okra in PHP/kg and skips
-missing observations. The first day of each month is a storage key for the
-monthly price. The command prints JSON and does not connect to Supabase.
+`--fetch` downloads the tables through OpenSTAT's API instead, but OpenSTAT currently refuses
+scripted requests (HTTP 403), so use the CSV exports. Mock mode (`EXPO_PUBLIC_USE_MOCKS=true`)
+shows the NCR and CALABARZON slice in `mobile/src/services/fixtures/psa-prices.json`. Regenerate
+it with `--compact backend/tests/fixtures/psa_pilot_ncr_calabarzon.csv`; a backend test fails if
+the two drift apart.
 
 ### 2. Mobile App (Expo)
 In a second terminal:

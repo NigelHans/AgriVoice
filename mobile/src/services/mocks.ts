@@ -4,8 +4,8 @@
  * Never enable mocks in a release build.
  */
 import type { AssistantReply, ChatResponse, CropPrice, VoiceResponse, WeatherForecast } from "../types";
-// PSA pilot: real monthly cucumber prices for NCR and Region IV-A (backend/import_psa_prices.py output)
-import PSA_ROWS from "./fixtures/psa-cucumber.json";
+// PSA pilot: real monthly prices of the PSA crops for NCR and Region IV-A (backend/import_psa_prices.py output)
+import PSA_ROWS from "./fixtures/psa-prices.json";
 
 const DELAY_MS = 700;   // long enough to see loading states
 const wait = () => new Promise((resolve) => setTimeout(resolve, DELAY_MS));

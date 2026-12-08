@@ -1,6 +1,6 @@
 /**
  * Filipino names for the crops the backend stores in English (backend/app/services/price_sync.py
- * CROP_MAPPING). Shown next to the English name and matched by the Market search.
+ * CROP_MAPPING and backend/import_psa_prices.py CROPS). Shown next to the English name and matched by the Market search.
  * shortcut: Tagalog names only; add Cebuano/Ilocano names after a native-speaker review.
  */
 export const LOCAL_CROP_NAMES: Record<string, string> = {
@@ -30,6 +30,32 @@ export const LOCAL_CROP_NAMES: Record<string, string> = {
   "Tomato": "Kamatis",
   "Green Bean": "Baguio beans",
   "String Bean": "Sitaw",
+  // PSA OpenSTAT crops (backend/import_psa_prices.py CROPS)
+  "Special Rice": "Bigas (special)",
+  "Sweet Corn": "Mais (sweet corn)",
+  "White Corn": "Puting mais",
+  "Yellow Corn": "Dilaw na mais",
+  "Cassava": "Kamoteng kahoy",
+  "Taro": "Gabi",
+  "Sweet Potato": "Kamote",
+  "Radish": "Labanos",
+  "Purple Yam": "Ube",
+  "Native Onion": "Sibuyas Tagalog",
+  "White Onion": "Puting sibuyas",
+  "Sponge Gourd": "Patola",
+  "Pechay": "Pechay Tagalog",
+  "Spring Onion": "Dahon ng sibuyas",
+  "Water Spinach": "Kangkong",
+  "Sweet Potato Tops": "Talbos ng kamote",
+  "Malabar Spinach": "Alugbati",
+  "Cauliflower": "Koliplor",
+  "Avocado": "Abukado",
+  "Watermelon": "Pakwan",
+  "Pineapple": "Pinya",
+  "Guava": "Bayabas",
+  "Lanzones": "Lansones",
+  "Mandarin": "Dalanghita",
+  "Indian Mango": "Manggang Indian",
 };
 
 /** "Talong (Eggplant)" in Filipino-family languages, "Eggplant" in English or when no local name is known. */

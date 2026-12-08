@@ -416,13 +416,16 @@ function PriceDetails({ item, t }: { item: CropPrice; t: Translate }) {
 function cropIcon(cropName: string): keyof typeof MaterialCommunityIcons.glyphMap {
   if (/rice|palay|bigas/i.test(cropName)) return "rice";
   if (/corn|mais/i.test(cropName)) return "corn";
-  if (/carrot/i.test(cropName)) return "carrot";
+  if (/carrot|radish|cassava|taro|yam|sweet potato$/i.test(cropName)) return "carrot";
   if (/peanut/i.test(cropName)) return "peanut";
   if (/coconut/i.test(cropName)) return "palm-tree";
-  if (/calamansi/i.test(cropName)) return "fruit-citrus";
-  if (/banana|mango/i.test(cropName)) return "fruit-pear";
+  if (/calamansi|mandarin|dalandan/i.test(cropName)) return "fruit-citrus";
+  if (/banana|mango|avocado|papaya|guava/i.test(cropName)) return "fruit-pear";
+  if (/pineapple/i.test(cropName)) return "fruit-pineapple";
+  if (/lanzones/i.test(cropName)) return "fruit-grapes";
+  if (/watermelon/i.test(cropName)) return "fruit-watermelon";
   if (/squash|gourd|chayote|cucumber/i.test(cropName)) return "fruit-watermelon";
-  if (/cabbage/i.test(cropName)) return "leaf";
+  if (/cabbage|pechay|spinach|tops|cauliflower/i.test(cropName)) return "leaf";
   if (/bean/i.test(cropName)) return "seed";
   if (/ginger|garlic/i.test(cropName)) return "chili-mild";
   return "sprout";

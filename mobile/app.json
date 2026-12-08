@@ -17,7 +17,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1a7a1a"
+        "backgroundColor": "#2F6B3A"
       },
       "package": "com.agrivoice.app",
       "permissions": [

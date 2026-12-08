@@ -78,6 +78,7 @@ const en = {
 
   // Shared
   "common.retry": "Retry",
+  "common.savedAt": "Saved {date}.",
   "common.retryShort": "Retry",
   "common.cancel": "Cancel",
 
@@ -90,6 +91,12 @@ const en = {
   "market.noMatch": "No crops match \"{search}\".",
   "market.scopeMine": "My region",
   "market.scopeAll": "All regions",
+  "market.catAll": "All",
+  "market.catVegetables": "Vegetables",
+  "market.catFruits": "Fruits",
+  "market.catRoots": "Root crops",
+  "market.catGrains": "Grains & beans",
+  "market.noneInCategory": "No prices in this category.",
   "market.noneInRegion": "No prices for your region yet.",
   "market.showAllRegions": "Show all regions",
   "market.priceDate": "Price date: {date}",
@@ -275,6 +282,7 @@ const fil: Dictionary = {
   "voice.stopSpeaking": "Itigil ang pagbasa",
 
   "common.retry": "Subukan muli",
+  "common.savedAt": "Na-save: {date}.",
   "common.retryShort": "Subukan muli",
   "common.cancel": "Kanselahin",
 
@@ -286,6 +294,12 @@ const fil: Dictionary = {
   "market.noMatch": "Walang pananim na tugma sa \"{search}\".",
   "market.scopeMine": "Aking rehiyon",
   "market.scopeAll": "Lahat ng rehiyon",
+  "market.catAll": "Lahat",
+  "market.catVegetables": "Gulay",
+  "market.catFruits": "Prutas",
+  "market.catRoots": "Lamang-ugat",
+  "market.catGrains": "Butil at buto",
+  "market.noneInCategory": "Walang presyo sa kategoryang ito.",
   "market.noneInRegion": "Wala pang presyo para sa iyong rehiyon.",
   "market.showAllRegions": "Ipakita ang lahat ng rehiyon",
   "market.priceDate": "Petsa ng presyo: {date}",
@@ -467,6 +481,7 @@ const mixed: Dictionary = {
   "voice.stopSpeaking": "Itigil ang pagbasa / Stop reading",
 
   "common.retry": "Subukan Muli / Retry",
+  "common.savedAt": "Na-save / Saved: {date}.",
   "common.retryShort": "Retry",
   "common.cancel": "Cancel",
 
@@ -478,6 +493,12 @@ const mixed: Dictionary = {
   "market.noMatch": "Walang pananim na tugma sa \"{search}\".",
   "market.scopeMine": "Aking rehiyon / My region",
   "market.scopeAll": "Lahat ng rehiyon / All regions",
+  "market.catAll": "Lahat / All",
+  "market.catVegetables": "Gulay / Vegetables",
+  "market.catFruits": "Prutas / Fruits",
+  "market.catRoots": "Lamang-ugat / Root crops",
+  "market.catGrains": "Butil at buto / Grains & beans",
+  "market.noneInCategory": "Walang presyo sa kategoryang ito. (No prices in this category.)",
   "market.noneInRegion": "Wala pang presyo para sa iyong rehiyon. (No prices for your region yet.)",
   "market.showAllRegions": "Ipakita ang lahat / Show all regions",
   "market.priceDate": "Petsa ng presyo / Price date: {date}",

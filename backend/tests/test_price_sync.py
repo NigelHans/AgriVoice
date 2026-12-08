@@ -165,3 +165,16 @@ def test_chat_knows_psa_crops():
 
     assert "Water Spinach" in price_sync.CROP_NAMES and "Onion" in price_sync.CROP_NAMES
     assert "Water Spinach" in EXTRACTION_PROMPT
+
+
+def test_sync_clears_the_market_price_cache(tmp_path, monkeypatch, fake_supabase):
+    from app.services import market_service
+
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "SUPABASE_KEY", "test-key")
+    fake_supabase()
+    market_service._price_cache = (0.0, "stale")
+    (tmp_path / "05.csv").write_text(PSA_CSV, encoding="utf-8-sig")
+
+    assert price_sync.run_psa_sync(tmp_path) == 3
+    assert market_service._price_cache is None

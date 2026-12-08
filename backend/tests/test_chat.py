@@ -251,3 +251,30 @@ def test_unknown_detected_language_falls_back_to_setting(client, fake_groq, fake
     body = client.post("/api/v1/chat/ask", json={"message": "Hi", "language": "ilo"}).json()
     assert body["analysis"]["language"] == "ilo"
     assert "Write the whole reply in Ilocano" in groq_fake.chat_calls[1]["messages"][-1]["content"]
+
+
+def test_extraction_prompt_pairs_crops_with_filipino_names():
+    from app.services.chat_service import EXTRACTION_PROMPT
+
+    assert "Water Spinach (Kangkong)" in EXTRACTION_PROMPT
+    assert "Pechay (Pechay Tagalog)" in EXTRACTION_PROMPT and "Chinese Cabbage (Pechay Baguio)" in EXTRACTION_PROMPT
+    assert "Okra" in EXTRACTION_PROMPT
+
+
+def test_echoed_filipino_name_is_stripped_from_the_crop():
+    from app.services.chat_service import QueryExtraction
+
+    assert QueryExtraction(crop="Water Spinach (kangkong)").crop == "Water Spinach"
+    assert QueryExtraction(crop="sweet potato tops").crop == "Sweet Potato Tops"
+
+
+def test_backend_filipino_names_match_the_app():
+    import re
+    from pathlib import Path
+    from app.services.crop_names import LOCAL_CROP_NAMES
+    from app.services.price_sync import CROP_NAMES
+
+    source = (Path(__file__).resolve().parents[2] / "mobile/src/i18n/crops.ts").read_text()
+    body = source[source.index("LOCAL_CROP_NAMES"):source.index("};")]
+    assert dict(re.findall(r'^\s*"([^"]+)":\s*"([^"]+)",', body, re.M)) == LOCAL_CROP_NAMES
+    assert set(LOCAL_CROP_NAMES) <= set(CROP_NAMES)

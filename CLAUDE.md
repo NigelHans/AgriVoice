@@ -13,7 +13,7 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 python -m pytest                                   # all tests
 python -m pytest tests/test_chat.py::test_name     # single test
-python scraper.py                                  # manual WFP price sync into Supabase
+python scraper.py                                  # manual WFP + PSA price sync into Supabase
 ```
 
 Set `PRICE_SYNC_ON_STARTUP=false` in `backend/.env` to stop the server from writing to Supabase when it starts.
@@ -24,11 +24,11 @@ CI (`.github/workflows/ci.yml`) runs the backend pytest suite, plus `tsc --noEmi
 
 ## Backend architecture
 
-- `app/main.py` mounts the routers under `/api/v1/{voice,chat,market,weather}`. On startup it launches `run_price_sync` in a background thread, so the server accepts requests right away.
+- `app/main.py` mounts the routers under `/api/v1/{voice,chat,market,weather}`. On startup it launches `sync_all_prices` (WFP, then PSA) in a background thread, so the server accepts requests right away.
 - Layering: `api/v1/*` routes → `services/*` → `core/` clients (`groq_client`, `supabase_client`, which are lazy singletons). Request and response models live in `schemas/`.
 - Errors: when Groq, Supabase or Open-Meteo fails, the service raises `core.errors.ExternalServiceError(service, detail)`, and a handler in `main.py` turns it into an HTTP 502. Raise this error rather than a bare exception. If Supabase credentials are missing, the backend also returns a 502.
 - Chat pipeline (`services/chat_service.py`): a small extraction model (`GROQ_EXTRACTION_MODEL`) parses the message into intent, crop and quantity. For negotiation or price intents it looks up the latest `market_prices` row and puts those facts into the prompt for the main LLM (`GROQ_LLM_MODEL`). The voice endpoint transcribes the audio first, then runs the same pipeline.
-- Price sync (`services/price_sync.py`) downloads the UN-WFP HDX CSV for the Philippines. For each crop, region and month it takes the median retail PHP/KG price and upserts it on `crop_name,region,price_date`. That key must match the unique index in the DB. The sync writes each price to both `price_per_kg` and the legacy NOT NULL `fair_price_per_kg` until a migration drops the legacy column.
+- Price sync (`services/price_sync.py`) downloads the UN-WFP HDX CSV for the Philippines. For each crop, region and month it takes the median retail PHP/KG price and upserts it on `crop_name,region,price_date`. That key must match the unique index in the DB. Then `run_psa_sync` (`sync_all_prices` runs both) upserts the PSA OpenSTAT CSV exports in `backend/data/psa/`, parsed by `services/psa_prices.py`, for crops WFP lacks. PSA and WFP crop names must never overlap (a test checks); `CROP_NAMES`, which the chat extraction prompt lists, covers both. The sync writes each price to both `price_per_kg` and the legacy NOT NULL `fair_price_per_kg` until a migration drops the legacy column.
 - Tests (`tests/conftest.py`) replace Groq, Supabase and Open-Meteo with fakes (`FakeSupabase`, `FakeGroq`, …), so they need no credentials or network access. `FakeSupabase` supports only the `market_prices` table.
 
 ## Database and migrations

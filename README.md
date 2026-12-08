@@ -61,26 +61,25 @@ Run the backend tests (Groq, Supabase and Open-Meteo are mocked, so no credentia
 python -m pytest
 ```
 
-#### Preview PSA retail price data
+#### PSA retail prices
 
-`backend/import_psa_prices.py` turns PSA OpenSTAT retail prices into `market_prices` rows for
-29 crops that the UN-WFP sync doesn't cover, in all 17 app regions. It keeps the last 12 report
-months and prints JSON. It never connects to Supabase.
+PSA OpenSTAT retail prices add 29 crops that the UN-WFP data doesn't cover, in all 17 app regions.
+The OpenSTAT exports live in `backend/data/psa/`. The price sync (at server startup, or
+`python scraper.py`) upserts their last 12 report months into `market_prices` after the WFP prices.
 
-On [OpenSTAT](https://openstat.psa.gov.ph/), open **Prices → 2018-based (New Geographic Code)**
-and export each retail table you need (tables 01–07: cereals to fruits) as CSV, with
-geolocation and commodity as rows and the months as columns (for example `2026 November`).
-Then, from the repository root:
+**Monthly refresh:** on [OpenSTAT](https://openstat.psa.gov.ph/), open **Prices → 2018-based
+(New Geographic Code)** and export retail tables 01–07 (cereals to fruits) as CSV, with geolocation
+and commodity as rows and the months as columns (for example `2026 November`). Replace the files in
+`backend/data/psa/`, check them with the dry run below, then commit. The next deploy syncs them.
 
 ```bash
-python backend/import_psa_prices.py cereals.csv rootcrops.csv fruits.csv > psa-preview.json
+python backend/import_psa_prices.py backend/data/psa/*.csv > psa-preview.json   # prints JSON, no database
 ```
 
 `--fetch` downloads the tables through OpenSTAT's API instead, but OpenSTAT currently refuses
-scripted requests (HTTP 403), so use the CSV exports. Mock mode (`EXPO_PUBLIC_USE_MOCKS=true`)
-shows the NCR and CALABARZON slice in `mobile/src/services/fixtures/psa-prices.json`. Regenerate
-it with `--compact backend/tests/fixtures/psa_pilot_ncr_calabarzon.csv`; a backend test fails if
-the two drift apart.
+scripted requests (HTTP 403). Mock mode (`EXPO_PUBLIC_USE_MOCKS=true`) shows the NCR and CALABARZON
+slice in `mobile/src/services/fixtures/psa-prices.json`. Regenerate it with
+`--compact backend/tests/fixtures/psa_pilot_ncr_calabarzon.csv`; a backend test fails if the two drift apart.
 
 ### 2. Mobile App (Expo)
 In a second terminal:

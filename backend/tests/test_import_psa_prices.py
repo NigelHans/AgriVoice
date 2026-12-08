@@ -1,6 +1,6 @@
 import pytest
 
-from import_psa_prices import read_price_rows
+from app.services.psa_prices import read_price_rows
 
 
 HEADER = '"Geolocation","Commodity","2026 October","2026 November"\n'
@@ -61,7 +61,7 @@ def test_mobile_mock_fixture_matches_importer_output():
     import json
 
     root = Path(__file__).resolve().parents[2]
-    from import_psa_prices import latest_months
+    from app.services.psa_prices import latest_months
 
     rows = latest_months(read_price_rows([root / "backend/tests/fixtures/psa_pilot_ncr_calabarzon.csv"]))
     fixture = json.loads((root / "mobile/src/services/fixtures/psa-prices.json").read_text())
@@ -75,7 +75,7 @@ def test_mobile_mock_fixture_matches_importer_output():
 
 
 def test_latest_months_keeps_twelve_report_months():
-    from import_psa_prices import latest_months
+    from app.services.psa_prices import latest_months
 
     rows = [{"price_date": f"{year}-{month:02d}-01"} for year in (2025, 2026) for month in range(1, 13)]
     kept = latest_months(rows[:23])   # newest is 2026-11-01
@@ -87,15 +87,15 @@ def test_latest_months_keeps_twelve_report_months():
 
 def test_psa_crops_do_not_duplicate_wfp_crops():
     # Same name from two surveys would mix two price series in one Market row and chart
-    from import_psa_prices import CROPS
-    from app.services.price_sync import CROP_NAMES
+    from app.services.psa_prices import CROPS
+    from app.services.price_sync import CROP_MAPPING
 
-    assert not set(CROPS.values()) & set(CROP_NAMES)
+    assert not set(CROPS.values()) & set(CROP_MAPPING.values())
     assert len(set(CROPS.values())) == len(CROPS)
 
 
 def test_fetch_builds_query_from_table_metadata(monkeypatch):
-    import import_psa_prices as psa
+    import app.services.psa_prices as psa
 
     def metadata(commodities):
         return {"variables": [

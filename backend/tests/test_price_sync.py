@@ -101,3 +101,67 @@ def test_new_crops_are_mapped(tmp_path):
         '2026-08-15,Region I,Ilocos Norte,Laoag,2,0,0,fish,Fish (tilapia),1,KG,actual,Retail,PHP,180,2',  # not a crop
     ])))
     assert sorted(r["crop_name"] for r in rows) == ["Chinese Cabbage", "Eggplant"]
+
+
+PSA_CSV = (
+    '"Geolocation","Commodity","2026 October","2026 November"\n'
+    '"..NCR - National Capital Region","CUCUMBER (PIPINO), 1 KG",108.21,100.86\n'
+    '"..IV-A - CALABARZON","KANGKONG, 1 KG",..,60\n'
+)
+
+
+def test_run_psa_sync_upserts_exports_with_conflict_target(tmp_path, monkeypatch, fake_supabase):
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "SUPABASE_KEY", "test-key")
+    db = fake_supabase()
+    (tmp_path / "05-fruit-vegetables.csv").write_text(PSA_CSV, encoding="utf-8-sig")
+
+    assert price_sync.run_psa_sync(tmp_path) == 3
+
+    (op, args, kwargs), = db.market_prices.executed[0]
+    assert op == "upsert" and kwargs == {"on_conflict": "crop_name,region,price_date"}
+    kangkong, = [row for row in args[0] if row["crop_name"] == "Water Spinach"]
+    assert kangkong["region"] == "Region IV-A" and kangkong["price_date"] == "2026-11-01"
+    assert kangkong["price_per_kg"] == kangkong["fair_price_per_kg"] == 60
+    assert kangkong["source"] == "PSA OpenSTAT (retail)" and kangkong["is_legacy"] is False
+    assert kangkong["province"] is None and kangkong["updated_at"]
+
+
+@pytest.mark.parametrize("contents", [None, "not,a,psa,table\n"])
+def test_run_psa_sync_writes_nothing_on_missing_or_bad_exports(tmp_path, monkeypatch, fake_supabase, contents):
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "SUPABASE_KEY", "test-key")
+    db = fake_supabase()
+    if contents:
+        (tmp_path / "bad.csv").write_text(contents)
+
+    assert price_sync.run_psa_sync(tmp_path) == 0
+    assert db.market_prices.executed == []
+
+
+def test_run_psa_sync_skips_without_credentials(tmp_path, monkeypatch, fake_supabase):
+    monkeypatch.setattr(settings, "SUPABASE_URL", "")
+    db = fake_supabase()
+    assert price_sync.run_psa_sync(tmp_path) == 0
+    assert db.market_prices.executed == []
+
+
+def test_sync_all_prices_runs_psa_even_when_wfp_fails(monkeypatch):
+    monkeypatch.setattr(price_sync, "run_price_sync", lambda: 0)
+    monkeypatch.setattr(price_sync, "run_psa_sync", lambda: 7)
+    assert price_sync.sync_all_prices() == 7
+
+
+def test_committed_psa_exports_cover_every_psa_crop_and_region():
+    from app.services.psa_prices import CROPS, REGIONS, load_psa_rows
+
+    rows = load_psa_rows()
+    assert {row["crop_name"] for row in rows} == set(CROPS.values())
+    assert {row["region"] for row in rows} == set(REGIONS.values())
+
+
+def test_chat_knows_psa_crops():
+    from app.services.chat_service import EXTRACTION_PROMPT
+
+    assert "Water Spinach" in price_sync.CROP_NAMES and "Onion" in price_sync.CROP_NAMES
+    assert "Water Spinach" in EXTRACTION_PROMPT

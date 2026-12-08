@@ -1,0 +1,122 @@
+[
+  {
+    "crop_name": "Cucumber",
+    "region": "National Capital region",
+    "price_date": "2026-06-01",
+    "price_per_kg": 118.09,
+    "fair_price_per_kg": 118.09,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "National Capital region",
+    "price_date": "2026-07-01",
+    "price_per_kg": 97.32,
+    "fair_price_per_kg": 97.32,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "National Capital region",
+    "price_date": "2026-08-01",
+    "price_per_kg": 107.87,
+    "fair_price_per_kg": 107.87,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "National Capital region",
+    "price_date": "2026-09-01",
+    "price_per_kg": 127.85,
+    "fair_price_per_kg": 127.85,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "National Capital region",
+    "price_date": "2026-10-01",
+    "price_per_kg": 108.21,
+    "fair_price_per_kg": 108.21,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "National Capital region",
+    "price_date": "2026-11-01",
+    "price_per_kg": 100.86,
+    "fair_price_per_kg": 100.86,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "Region IV-A",
+    "price_date": "2026-06-01",
+    "price_per_kg": 91.34,
+    "fair_price_per_kg": 91.34,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "Region IV-A",
+    "price_date": "2026-07-01",
+    "price_per_kg": 92.27,
+    "fair_price_per_kg": 92.27,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "Region IV-A",
+    "price_date": "2026-08-01",
+    "price_per_kg": 85.29,
+    "fair_price_per_kg": 85.29,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "Region IV-A",
+    "price_date": "2026-09-01",
+    "price_per_kg": 99.72,
+    "fair_price_per_kg": 99.72,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "Region IV-A",
+    "price_date": "2026-10-01",
+    "price_per_kg": 93.67,
+    "fair_price_per_kg": 93.67,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  },
+  {
+    "crop_name": "Cucumber",
+    "region": "Region IV-A",
+    "price_date": "2026-11-01",
+    "price_per_kg": 86.23,
+    "fair_price_per_kg": 86.23,
+    "unit": "kg",
+    "source": "PSA OpenSTAT (retail)",
+    "is_legacy": false
+  }
+]

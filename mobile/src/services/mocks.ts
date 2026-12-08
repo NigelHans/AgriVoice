@@ -4,6 +4,8 @@
  * Never enable mocks in a release build.
  */
 import type { AssistantReply, ChatResponse, CropPrice, VoiceResponse, WeatherForecast } from "../types";
+// PSA pilot: real monthly cucumber prices for NCR and Region IV-A (backend/import_psa_prices.py output)
+import PSA_ROWS from "./fixtures/psa-cucumber.json";
 
 const DELAY_MS = 700;   // long enough to see loading states
 const wait = () => new Promise((resolve) => setTimeout(resolve, DELAY_MS));
@@ -86,6 +88,9 @@ const PRICES: CropPrice[] = [
   price("Onion", "Region VII", 140, "2026-09-15"),
   price("Tomato", "Region VII", 75, "2026-06-23", true),   // shows the "Old price" badge
   price("Rice", "Region XI", 50, "2026-09-15"),
+  // The importer sorts rows by date, so the last row per crop and region is the latest price
+  ...Object.values(Object.fromEntries(PSA_ROWS.map((row) => [`${row.crop_name}|${row.region}`, row])))
+    .map((row) => ({ ...price(row.crop_name, row.region, row.price_per_kg, row.price_date), source: row.source })),
 ];
 
 export async function fetchMarketPrices(): Promise<CropPrice[]> {
@@ -93,14 +98,25 @@ export async function fetchMarketPrices(): Promise<CropPrice[]> {
   return PRICES;
 }
 
-export async function fetchPriceHistory(cropName: string, days: number) {
+export async function fetchPriceHistory(cropName: string, days: number, region = "National Capital region") {
   await wait();
-  const base = PRICES.find((p) => p.crop_name === cropName)?.price_per_kg ?? 100;
+  const latest = PRICES.find((p) => p.crop_name === cropName && p.region === region && !p.is_legacy);
+  if (!latest) return { crop_name: cropName, history: [] };
   const today = new Date();
-  const history = Array.from({ length: Math.min(days, 30) }, (_, i) => {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (29 - i));
+  const since = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
+  const sinceIso = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
+  const recorded = PSA_ROWS.filter((row) => row.crop_name === cropName && row.region === region);
+  if (recorded.length) {   // real data: never pad it with made-up points, even when the window is empty
+    const history = recorded.filter((row) => row.price_date >= sinceIso)
+      .map(({ price_date, price_per_kg }) => ({ price_date, price_per_kg, region }));
+    return { crop_name: cropName, history };
+  }
+  const base = latest.price_per_kg;
+  const count = Math.min(days, 30);
+  const history = Array.from({ length: count }, (_, index) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (count - 1 - index));
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    return { price_date: iso, price_per_kg: Math.round(base * (0.9 + 0.2 * Math.sin(i / 4))), region: "National Capital region" };
+    return { price_date: iso, price_per_kg: Math.round(base * (0.9 + 0.2 * Math.sin(index / 4))), region };
   });
   return { crop_name: cropName, history };
 }

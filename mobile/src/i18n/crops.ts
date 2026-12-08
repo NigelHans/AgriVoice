@@ -18,6 +18,7 @@ export const LOCAL_CROP_NAMES: Record<string, string> = {
   "Chinese Cabbage": "Pechay Baguio",
   "Calamansi": "Kalamansi",
   "Carrot": "Karot",
+  "Cucumber": "Pipino",
   "Chayote": "Sayote",
   "Coconut": "Niyog",
   "Eggplant": "Talong",

@@ -69,20 +69,22 @@ async def get_prices(region: str = "", crop: str = "") -> MarketPriceList:
     return MarketPriceList(prices=prices, count=len(prices))
 
 
-async def get_price_history(crop_name: str, days: int = 30) -> CropPriceHistory:
+async def get_price_history(crop_name: str, days: int = 30, region: str | None = None) -> CropPriceHistory:
     """Fetch price history for a single crop over the past N days (verified report dates only)."""
     db = get_supabase_client()
     since = (date.today() - timedelta(days=days)).isoformat()
 
-    result = _execute(
-        db.table("market_prices")
-        .select("price_date, price_per_kg, region")
-        # Exact (case-insensitive) name: "Cabbage" must not pull in "Chinese Cabbage"
-        .ilike("crop_name", clean_filter_value(crop_name))
-        .eq("is_legacy", False)
-        .gte("price_date", since)
-        .order("price_date")
-    )
+    def build_query():
+        query = (
+            db.table("market_prices")
+            .select("price_date, price_per_kg, region")
+            .ilike("crop_name", clean_filter_value(crop_name))
+            .eq("is_legacy", False)
+            .gte("price_date", since)
+        )
+        if region is not None:
+            query = query.eq("region", region)
+        return query.order("price_date").order("id")
 
-    points = [PricePoint(**row) for row in result.data]
+    points = [PricePoint(**row) for row in _fetch_all(build_query)]
     return CropPriceHistory(crop_name=crop_name, history=points)

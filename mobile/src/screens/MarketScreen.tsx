@@ -283,7 +283,7 @@ function PriceSheet({ item, onClose, onAsk, t }: {
                        color={shown.is_legacy ? colors.textSecondary : colors.price} />
             <PriceDetails item={shown} t={t} />
           </View>
-          {!shown.is_legacy && <Trend item={shown} t={t} />}
+          {!shown.is_legacy && <Trend key={JSON.stringify([shown.crop_name, shown.region])} item={shown} t={t} />}
           <Button label={t("market.askAbout")} icon="chat-question-outline" onPress={() => onAsk(shown)} />
         </ScrollView>
       )}
@@ -298,14 +298,14 @@ type HistoryResponse = { history?: { price_date: string; price_per_kg: number; r
 function Trend({ item, t }: { item: CropPrice; t: Translate }) {
   const [points, setPoints] = useState<Point[] | "loading" | "error">("loading");
   const [width, setWidth] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
     setPoints("loading");
-    fetchPriceHistory(item.crop_name, 365)
+    fetchPriceHistory(item.crop_name, 365, item.region)
       .then((data: HistoryResponse) => {
         if (!current) return;
-        // The endpoint matches the crop name exactly and returns every region; keep this region's points
         setPoints((data.history ?? [])
           .filter((p) => p.region === item.region)
           .map((p) => ({ date: p.price_date, price: p.price_per_kg }))
@@ -316,11 +316,19 @@ function Trend({ item, t }: { item: CropPrice; t: Translate }) {
         if (current) setPoints("error");
       });
     return () => { current = false; };
-  }, [item.crop_name, item.region]);
+  }, [item.crop_name, item.region, attempt]);
 
   let content: React.ReactNode;
   if (points === "loading") content = <ActivityIndicator color={colors.primary} style={styles.trendLoading} />;
-  else if (points === "error") content = <Text style={styles.trendNote}>{t("market.trendFailed")}</Text>;
+  else if (points === "error") content = (
+    <View style={styles.trendFeedback} accessibilityLiveRegion="polite">
+      <Text style={styles.trendNote}>{t("market.trendFailed")}</Text>
+      <Button label={t("common.retry")} variant="text" onPress={() => {
+        setPoints("loading");
+        setAttempt((previous) => previous + 1);
+      }} />
+    </View>
+  );
   else if (points.length < 2) content = <Text style={styles.trendNote}>{t("market.trendNone")}</Text>;
   else {
     const first = points[0];
@@ -367,11 +375,15 @@ const SPARK_HEIGHT = 64;
 function Sparkline({ points, width }: { points: Point[]; width: number }) {
   const prices = points.map((p) => p.price);
   const min = Math.min(...prices);
-  const span = Math.max(...prices) - min || 1;   // a flat line sits in the middle instead of dividing by zero
+  const span = Math.max(...prices) - min;
+  const timestamps = points.map((point) => Date.parse(point.date));
+  const start = timestamps[0];
+  const duration = timestamps[timestamps.length - 1] - start;
   const pad = 4;
-  const coords = points.map((p, i) => {
-    const x = pad + (i / (points.length - 1)) * (width - 2 * pad);
-    const y = pad + (1 - (p.price - min) / span) * (SPARK_HEIGHT - 2 * pad);
+  const coords = points.map((point, index) => {
+    const elapsed = duration > 0 ? (timestamps[index] - start) / duration : index / (points.length - 1);
+    const x = pad + elapsed * Math.max(0, width - 2 * pad);
+    const y = span === 0 ? SPARK_HEIGHT / 2 : pad + (1 - (point.price - min) / span) * (SPARK_HEIGHT - 2 * pad);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
   return (
@@ -409,7 +421,7 @@ function cropIcon(cropName: string): keyof typeof MaterialCommunityIcons.glyphMa
   if (/coconut/i.test(cropName)) return "palm-tree";
   if (/calamansi/i.test(cropName)) return "fruit-citrus";
   if (/banana|mango/i.test(cropName)) return "fruit-pear";
-  if (/squash|gourd|chayote/i.test(cropName)) return "fruit-watermelon";
+  if (/squash|gourd|chayote|cucumber/i.test(cropName)) return "fruit-watermelon";
   if (/cabbage/i.test(cropName)) return "leaf";
   if (/bean/i.test(cropName)) return "seed";
   if (/ginger|garlic/i.test(cropName)) return "chili-mild";
@@ -465,6 +477,7 @@ const styles = themed(() => StyleSheet.create({
   trend:         { gap: spacing.sm },
   trendTitle:    { ...type.body, fontFamily: fonts.bold, color: colors.text },
   trendLoading:  { alignSelf: "flex-start" },
+  trendFeedback: { alignItems: "flex-start", gap: spacing.xs },
   trendNote:     { ...type.caption, color: colors.textSecondary },
   changeRow:     { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   changeLine:    { ...type.body, color: colors.text, flex: 1 },

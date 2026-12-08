@@ -61,6 +61,20 @@ Run the backend tests (Groq, Supabase and Open-Meteo are mocked, so no credentia
 python -m pytest
 ```
 
+#### Preview PSA retail price data
+
+Export the PSA OpenSTAT 2018-based retail Fruits or Fruit Vegetables table with
+geolocation and commodity as rows and periods as monthly columns (for example,
+`2026 November`). From the repository root, preview the NCR and CALABARZON pilot:
+
+```bash
+python backend/import_psa_prices.py fruits.csv vegetables.csv > psa-preview.json
+```
+
+The preview accepts avocado, watermelon, cucumber and okra in PHP/kg and skips
+missing observations. The first day of each month is a storage key for the
+monthly price. The command prints JSON and does not connect to Supabase.
+
 ### 2. Mobile App (Expo)
 In a second terminal:
 ```bash

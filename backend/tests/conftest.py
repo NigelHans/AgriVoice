@@ -46,12 +46,13 @@ class FakeTable:
 
 
 class FakeSupabase:
-    def __init__(self, respond=lambda filters: [], error=None):
+    def __init__(self, respond=lambda filters: [], error=None, farmgate=lambda filters: []):
         self.market_prices = FakeTable(respond, error)
+        self.farmgate_prices = FakeTable(farmgate, error)   # empty unless a test passes farmgate=
 
     def table(self, name):
-        assert name == "market_prices"
-        return self.market_prices
+        assert name in ("market_prices", "farmgate_prices")
+        return getattr(self, name)
 
 
 class FakeGroq:
@@ -131,3 +132,14 @@ def _fresh_request_limits():
     reset_request_limits()
     yield
     reset_request_limits()
+
+
+@pytest.fixture(autouse=True)
+def _never_reach_the_real_database(monkeypatch):
+    # backend/.env holds the live Supabase credentials and Settings loads it; a test that slips past
+    # fake_supabase must fail with "not configured", never write to the live database.
+    from app.core import supabase_client
+    monkeypatch.setattr(settings, "SUPABASE_URL", "")
+    monkeypatch.setattr(settings, "SUPABASE_KEY", "")
+    monkeypatch.setattr(supabase_client, "_client", None)
+

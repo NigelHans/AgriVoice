@@ -7,6 +7,7 @@ price_sync.run_psa_sync writes the rows, import_psa_prices.py previews them as J
 import csv
 import io
 import json
+import re
 import urllib.request
 from calendar import month_name
 from collections.abc import Iterable
@@ -89,11 +90,33 @@ CENT = Decimal("0.01")
 
 
 def read_price_rows(paths: list[Path]) -> list[dict]:
-    return read_price_tables([(str(path), io.StringIO(path.read_text(encoding="utf-8-sig"), newline="")) for path in paths])
+    return read_price_tables(_open(paths))
+
+
+def _open(paths: list[Path]) -> list[tuple[str, io.StringIO]]:
+    return [(str(path), io.StringIO(path.read_text(encoding="utf-8-sig"), newline="")) for path in paths]
 
 
 def read_price_tables(tables: list[tuple[str, Iterable[str]]]) -> list[dict]:
-    """Parse OpenSTAT CSV tables (Geolocation, Commodity, then one column per month)."""
+    """Retail market_prices rows from OpenSTAT CSV tables (Geolocation, Commodity, then one column per month)."""
+    parsed = _parse_tables(tables, REGIONS, CROPS, lambda label: label.strip())
+    return [
+        {
+            "crop_name": crop,
+            "region": region,
+            "price_date": reported_month,
+            "price_per_kg": float(price),
+            "fair_price_per_kg": float(price),
+            "unit": "kg",
+            "source": SOURCE,
+            "is_legacy": False,
+        }
+        for (crop, region, reported_month), (price, _) in sorted(parsed.items())
+    ]
+
+
+def _parse_tables(tables, regions: dict[str, str], crops: dict[str, str], region_key) -> dict:
+    """{(crop, region, first day of month): (price, PSA commodity)}; blanks, '..' and 0 mean no report."""
     rows = {}
     for path, stream in tables:
         reader = csv.DictReader(stream)
@@ -114,38 +137,135 @@ def read_price_tables(tables: list[tuple[str, Iterable[str]]]) -> list[dict]:
             location = f"{path}:{reader.line_num}"
             if None in record or None in record.values():
                 raise ValueError(f"{location}: expected one value per column")
-            region = REGIONS.get(record["Geolocation"].strip())
-            crop = CROPS.get(record["Commodity"].strip())
+            region = regions.get(region_key(record["Geolocation"]))
+            commodity = record["Commodity"].strip()
+            crop = crops.get(commodity)
             if region is None or crop is None:
                 continue
             for column, reported_month in periods.items():
                 value = record[column].strip()
-                if value in {"", ".", ".."}:
+                if value in {"", ".", "..", "-"}:
                     continue
                 try:
                     price = Decimal(value)
                 except InvalidOperation:
                     raise ValueError(f"{location}: invalid price {value!r} for {column}") from None
+                if price == 0:   # PSA's farmgate tables write 0.00 for "not reported"
+                    continue
                 if not price.is_finite() or not CENT <= price <= MAX_PRICE or price != price.quantize(CENT):
                     raise ValueError(f"{location}: invalid price {value!r} for {column}")
                 key = (crop, region, reported_month)
-                if key in rows and rows[key] != price:
+                if key in rows and rows[key][0] != price:
                     raise ValueError(f"{location}: conflicting prices for {crop}, {region}, {reported_month}")
-                rows[key] = price
+                rows[key] = (price, commodity)
+    return rows
 
+
+# --- Farmgate prices: what farmers are paid at the farm (PSA OpenSTAT, Prices > Farmgate Prices (New Series)) ---
+
+FARMGATE_SOURCE = "PSA OpenSTAT (farmgate)"
+FARMGATE_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "psa-farmgate"   # backend/data/psa-farmgate
+
+
+def farmgate_region_key(label: str) -> str:
+    """"..REGION IX (ZAMBOANGA PENINSULA) 3/" -> "REGION IX (ZAMBOANGA PENINSULA)": the tables differ in
+    footnote marks and capitals."""
+    return re.sub(r"\s+\d+/$", "", label.strip().lstrip(".")).strip().upper()
+
+
+# shortcut: Negros Island Region (NIR) is skipped, like the retail import; the app has no NIR region yet.
+FARMGATE_REGIONS = {
+    "NATIONAL CAPITAL REGION (NCR)": "National Capital region",
+    "CORDILLERA ADMINISTRATIVE REGION (CAR)": "Cordillera Administrative region",
+    "REGION I (ILOCOS REGION)": "Region I",
+    "REGION II (CAGAYAN VALLEY)": "Region II",
+    "REGION III (CENTRAL LUZON)": "Region III",
+    "REGION IV-A (CALABARZON)": "Region IV-A",
+    "MIMAROPA REGION": "Region IV-B",
+    "REGION V (BICOL REGION)": "Region V",
+    "REGION VI (WESTERN VISAYAS)": "Region VI",
+    "REGION VII (CENTRAL VISAYAS)": "Region VII",
+    "REGION VIII (EASTERN VISAYAS)": "Region VIII",
+    "REGION IX (ZAMBOANGA PENINSULA)": "Region IX",
+    "REGION X (NORTHERN MINDANAO)": "Region X",
+    "REGION XI (DAVAO REGION)": "Region XI",
+    "REGION XII (SOCCSKSARGEN)": "Region XII",
+    "REGION XIII (CARAGA)": "Region XIII",
+    "BANGSAMORO AUTONOMOUS REGION IN MUSLIM MINDANAO (BARMM)": "Autonomous region in Muslim Mindanao",
+    "BANGSAMORO AUTONOMOUS REGION IN MUSLIM MINDANAO": "Autonomous region in Muslim Mindanao",
+}
+# PSA farmgate commodity -> crop name used in market_prices (and the chat). One variety per crop: the
+# one matching the retail item (Rice -> palay, White Corn -> green corn on the cob, Peanut -> shelled),
+# otherwise the one reported in most regions (checked 2026-12, Jul-Sep 2026).
+FARMGATE_CROPS = {
+    "Palay [Paddy] Other Variety, dry (conv. to 14% mc)": "Rice",
+    "Green Corn (Maize, green), White": "White Corn",
+    "Corngrain [Maize] Yellow, matured": "Yellow Corn",
+    "Carrot": "Carrot",
+    "Cassava for food, fresh tubers": "Cassava",
+    "Gabi for ginataan, Cebu [Taro]": "Taro",
+    "Radish": "Radish",
+    "Camote [Sweet potato]": "Sweet Potato",
+    "Ubi [Greater yam]": "Purple Yam",
+    "Potato": "Potato",
+    "Mongo [Mungbean], green, labo": "Mung Bean",
+    "Peanut, without shell, dry": "Peanut",
+    "Sitao [Stringbeans]": "String Bean",
+    "Habitchuelas [Snap beans]": "Green Bean",
+    "Garlic, dried bulb": "Garlic",
+    "Ginger, Native": "Ginger",
+    "Spring onion": "Spring Onion",
+    "Onion, red creole (Bermuda red)": "Onion",
+    "Onion, red shallot (Sibuyas Tagalog)": "Native Onion",
+    "Onion, yellow granex (Bermuda white)": "White Onion",
+    "Ampalaya fruit [Bitter gourd]": "Bitter Gourd",
+    "Chayote fruit": "Chayote",
+    "Cucumber": "Cucumber",
+    "Eggplant, long, purple": "Eggplant",
+    "Okra [Lady's finger]": "Okra",
+    "Patola, Native": "Sponge Gourd",
+    "Squash fruit": "Squash",
+    "Tomato": "Tomato",
+    "Upo [Bottle gourd]": "Bottle Gourd",
+    "Alugbati": "Malabar Spinach",
+    "Cabbage": "Cabbage",
+    "Camote tops": "Sweet Potato Tops",
+    "Cauliflower": "Cauliflower",
+    "Kangkong [Swamp cabbage]": "Water Spinach",
+    "Chinese cabbage (Wongbok, Pechay Baguio)": "Chinese Cabbage",
+    "Pechay, native": "Pechay",
+    "Avocado": "Avocado",
+    "Banana Lakatan, green": "Lakatan Banana",
+    "Banana Latundan, green": "Latundan Banana",
+    "Banana Saba, green": "Saba Banana",
+    "Calamansi": "Calamansi",
+    "Guava": "Guava",
+    "Lanzones": "Lanzones",
+    "Mango Carabao, green": "Carabao Mango",
+    "Mango Indian, green": "Indian Mango",
+    "Mandarin Ladu": "Mandarin",
+    "Papaya native": "Papaya",
+    "Pineapple Hawaiian": "Pineapple",
+    "Watermelon": "Watermelon",
+}
+
+
+def read_farmgate_rows(paths: list[Path]) -> list[dict]:
+    """farmgate_prices rows (see database/migrations/004) from OpenSTAT farmgate CSV exports."""
+    parsed = _parse_tables(_open(paths), FARMGATE_REGIONS, FARMGATE_CROPS, farmgate_region_key)
     return [
-        {
-            "crop_name": crop,
-            "region": region,
-            "price_date": reported_month,
-            "price_per_kg": float(price),
-            "fair_price_per_kg": float(price),
-            "unit": "kg",
-            "source": SOURCE,
-            "is_legacy": False,
-        }
-        for (crop, region, reported_month), price in sorted(rows.items())
+        {"crop_name": crop, "region": region, "price_date": reported_month, "price_per_kg": float(price),
+         "commodity": commodity, "source": FARMGATE_SOURCE}
+        for (crop, region, reported_month), (price, commodity) in sorted(parsed.items())
     ]
+
+
+def load_farmgate_rows(data_dir: Path = FARMGATE_DATA_DIR) -> list[dict]:
+    """Farmgate rows for the last HISTORY_MONTHS months from every CSV export in data_dir."""
+    paths = sorted(data_dir.glob("*.csv"))
+    if not paths:
+        raise ValueError(f"no PSA farmgate CSV exports in {data_dir}")
+    return latest_months(read_farmgate_rows(paths))
 
 
 def latest_months(rows: list[dict], months: int = HISTORY_MONTHS) -> list[dict]:

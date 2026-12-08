@@ -149,7 +149,8 @@ def test_run_psa_sync_skips_without_credentials(tmp_path, monkeypatch, fake_supa
 def test_sync_all_prices_runs_psa_even_when_wfp_fails(monkeypatch):
     monkeypatch.setattr(price_sync, "run_price_sync", lambda: 0)
     monkeypatch.setattr(price_sync, "run_psa_sync", lambda: 7)
-    assert price_sync.sync_all_prices() == 7
+    monkeypatch.setattr(price_sync, "run_farmgate_sync", lambda: 5)
+    assert price_sync.sync_all_prices() == 12
 
 
 def test_committed_psa_exports_cover_every_psa_crop_and_region():

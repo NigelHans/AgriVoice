@@ -45,6 +45,26 @@ DROP POLICY IF EXISTS "Allow public read access on prices" ON market_prices;
 CREATE POLICY "Allow public read access on prices" ON market_prices FOR SELECT TO public USING (true);
 
 -- ============================================================
+-- TABLE: farmgate_prices (existing projects: migrations/004_farmgate_prices.sql)
+-- PSA farmgate prices: what farmers are paid at the farm. Backend-only (service_role).
+-- ============================================================
+CREATE TABLE IF NOT EXISTS farmgate_prices (
+    id            BIGSERIAL PRIMARY KEY,
+    crop_name     TEXT NOT NULL,
+    region        TEXT NOT NULL,
+    price_date    DATE NOT NULL,                  -- first day of the report month
+    price_per_kg  NUMERIC(10, 2) NOT NULL CHECK (price_per_kg > 0),
+    commodity     TEXT NOT NULL,                  -- PSA's item, e.g. "Palay [Paddy] Other Variety, dry ..."
+    source        TEXT NOT NULL DEFAULT 'PSA OpenSTAT (farmgate)',
+    updated_at    TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_farmgate_prices_crop_region_date
+    ON farmgate_prices (crop_name, region, price_date);
+ALTER TABLE farmgate_prices ENABLE ROW LEVEL SECURITY;   -- no policies: only service_role (bypasses RLS)
+REVOKE ALL ON farmgate_prices FROM PUBLIC, anon, authenticated;
+
+-- ============================================================
 -- TABLE: conversations
 -- Stores farmer conversation history for context continuity.
 -- ============================================================

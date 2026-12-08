@@ -113,3 +113,12 @@ def fake_supabase(monkeypatch):
             monkeypatch.setattr(f"app.services.{target}.get_supabase_client", lambda: fake)
         return fake
     return install
+
+
+@pytest.fixture(autouse=True)
+def _fresh_price_cache():
+    # The Market price list is cached in-process; every test starts without it
+    from app.services.market_service import clear_price_cache
+    clear_price_cache()
+    yield
+    clear_price_cache()

@@ -130,3 +130,50 @@ def test_history_filters_exact_region_on_every_page(client, fake_supabase, monke
     for filters in db.market_prices.executed:
         assert ("eq", ("region", "Region I"), {}) in filters
         assert [args for op, args, _ in filters if op == "order"] == [("price_date",), ("id",)]
+
+
+def test_unfiltered_price_list_is_cached_until_cleared(client, fake_supabase):
+    from app.services.market_service import clear_price_cache
+
+    db = fake_supabase(respond=lambda filters: [_row("Onion", "Region I", 130, "2026-08-15")])
+
+    first = client.get("/api/v1/market/prices").json()
+    assert client.get("/api/v1/market/prices").json() == first
+    assert len(db.market_prices.executed) == 1                  # second request served from the cache
+
+    client.get("/api/v1/market/prices", params={"region": "Region I"})
+    client.get("/api/v1/market/prices", params={"region": "Region I"})
+    assert len(db.market_prices.executed) == 3                  # filtered requests always query
+
+    clear_price_cache()
+    client.get("/api/v1/market/prices")
+    assert len(db.market_prices.executed) == 4
+
+
+def test_price_cache_expires(client, fake_supabase, monkeypatch):
+    from app.services import market_service
+
+    db = fake_supabase(respond=lambda filters: [])
+    client.get("/api/v1/market/prices")
+    monkeypatch.setattr(market_service, "PRICE_CACHE_SECONDS", 0)
+    client.get("/api/v1/market/prices")
+    assert len(db.market_prices.executed) == 2
+
+
+def test_failed_price_query_is_not_cached(client, fake_supabase):
+    fake_supabase(error=RuntimeError("down"))
+    assert client.get("/api/v1/market/prices").status_code == 502
+    db = fake_supabase(respond=lambda filters: [])
+    assert client.get("/api/v1/market/prices").status_code == 200
+    assert len(db.market_prices.executed) == 1
+
+
+def test_history_window_starts_on_the_first_of_the_month(client, fake_supabase):
+    from datetime import date, timedelta
+
+    db = fake_supabase(respond=lambda filters: [])
+    client.get("/api/v1/market/history/Cucumber", params={"days": 365})
+
+    since, = [args[1] for op, args, _ in db.market_prices.executed[0] if op == "gte"]
+    expected = (date.today() - timedelta(days=365)).replace(day=1).isoformat()
+    assert since == expected and since.endswith("-01")

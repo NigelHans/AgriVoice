@@ -17,6 +17,7 @@ import pandas as pd
 
 from app.core.config import settings
 from app.core.supabase_client import get_supabase_client
+from app.services.market_service import clear_price_cache
 from app.services.psa_prices import CROPS as PSA_CROPS, DATA_DIR as PSA_DATA_DIR, load_psa_rows
 
 logger = logging.getLogger(__name__)
@@ -140,6 +141,7 @@ def _upsert(rows: list[dict]) -> None:
     table = get_supabase_client().table("market_prices")
     for start in range(0, len(rows), UPSERT_BATCH):
         table.upsert(rows[start:start + UPSERT_BATCH], on_conflict=CONFLICT_COLUMNS).execute()
+    clear_price_cache()   # the Market list shows the new prices right away
 
 
 def run_psa_sync(data_dir=PSA_DATA_DIR) -> int:

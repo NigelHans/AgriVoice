@@ -20,6 +20,7 @@ from app.core.groq_client import get_groq_client
 from app.core.supabase_client import get_supabase_client
 from app.schemas.voice import AssistantReply, ExtractedData, PriceStatus
 from app.services.market_service import clean_filter_value
+from app.services.crop_names import LOCAL_CROP_NAMES
 from app.services.price_sync import CROP_NAMES
 
 logger = logging.getLogger(__name__)
@@ -41,8 +42,9 @@ For a list, start each item on its own line with "• "."""
 EXTRACTION_PROMPT = f"""You extract structured data from a Filipino farmer's message.
 Respond with a JSON object only, using exactly these keys:
   "intent": "negotiation" if the farmer is asking about a price or a buyer's offer for a crop, otherwise "general"
-  "crop": the crop in English. Use exactly one of these names when it fits (they have market prices):
-          {", ".join(CROP_NAMES)}.
+  "crop": the crop in English. Use exactly one of these names when it fits (they have market prices;
+          the Filipino name in brackets is only there to help you match, never include it):
+          {", ".join(f"{name} ({LOCAL_CROP_NAMES[name]})" if name in LOCAL_CROP_NAMES else name for name in CROP_NAMES)}.
           Otherwise an English singular crop name, or null if no crop is mentioned
   "weight_kg": total harvest weight in kilograms as a number, or null if not stated
   "offer_per_kg": the buyer's offered price in pesos per kilogram as a number, or null if not stated
@@ -79,7 +81,7 @@ class QueryExtraction(BaseModel):
     def _clean_crop(cls, value):
         if not isinstance(value, str):
             return None
-        value = clean_filter_value(value)
+        value = clean_filter_value(value.split("(")[0])   # "Water Spinach (kangkong)" -> "Water Spinach"
         return value.title() if value and value.lower() not in {"unknown", "none", "null"} else None
 
     @field_validator("weight_kg", "offer_per_kg", mode="before")

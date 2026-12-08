@@ -3,6 +3,7 @@ Market Price Service
 Reads crop prices from Supabase and provides price history for trend charts.
 """
 import logging
+import time
 from datetime import date, timedelta
 
 from app.core.errors import ExternalServiceError
@@ -13,6 +14,15 @@ logger = logging.getLogger(__name__)
 
 PAGE_SIZE = 1000          # Supabase (PostgREST) returns at most 1000 rows per request
 PRICE_WINDOW_DAYS = 180   # the price list only needs recent months; older rows are history
+PRICE_CACHE_SECONDS = 600 # prices change monthly; the price sync clears the cache after writing
+
+# The unfiltered list the Market screen loads (several Supabase pages); filtered calls are not cached
+_price_cache: tuple[float, MarketPriceList] | None = None
+
+
+def clear_price_cache() -> None:
+    global _price_cache
+    _price_cache = None
 
 
 def clean_filter_value(value: str) -> str:
@@ -45,8 +55,13 @@ async def get_prices(region: str = "", crop: str = "") -> MarketPriceList:
     Latest known price for every crop/region, optionally filtered by region and/or crop.
     Verified rows always win over legacy rows (is_legacy), whose price_date is only a sync date.
     """
-    db = get_supabase_client()
+    global _price_cache
     region, crop = clean_filter_value(region), clean_filter_value(crop)
+    unfiltered = not region and not crop
+    if unfiltered and _price_cache and time.monotonic() - _price_cache[0] < PRICE_CACHE_SECONDS:
+        return _price_cache[1]
+
+    db = get_supabase_client()
     since = (date.today() - timedelta(days=PRICE_WINDOW_DAYS)).isoformat()
 
     def build_query():
@@ -66,13 +81,18 @@ async def get_prices(region: str = "", crop: str = "") -> MarketPriceList:
             latest[key] = CropPrice(**row)
 
     prices = sorted(latest.values(), key=lambda p: (p.crop_name, p.region))
-    return MarketPriceList(prices=prices, count=len(prices))
+    result = MarketPriceList(prices=prices, count=len(prices))
+    if unfiltered:
+        _price_cache = (time.monotonic(), result)
+    return result
 
 
 async def get_price_history(crop_name: str, days: int = 30, region: str | None = None) -> CropPriceHistory:
     """Fetch price history for a single crop over the past N days (verified report dates only)."""
     db = get_supabase_client()
-    since = (date.today() - timedelta(days=days)).isoformat()
+    # Whole months: monthly reports are dated the 1st (PSA) or mid-month (WFP), so a plain 365-day
+    # window drops the oldest month's report
+    since = (date.today() - timedelta(days=days)).replace(day=1).isoformat()
 
     def build_query():
         query = (

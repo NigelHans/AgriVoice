@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { NavigationContainer, DefaultTheme, DarkTheme, type NavigationState } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -45,7 +46,12 @@ const ICON_MAP: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
 };
 
 export default function App() {
-  useEffect(wakeBackend, []);
+  useEffect(() => {
+    wakeBackend();
+    // Coming back to the app after a while: the backend may have gone to sleep in the meantime
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") wakeBackend(); });
+    return () => subscription.remove();
+  }, []);
   const [fontsLoaded, fontError] = useFonts({
     [fonts.regular]: require("../assets/fonts/AtkinsonHyperlegible-Regular.ttf"),
     [fonts.bold]: require("../assets/fonts/AtkinsonHyperlegible-Bold.ttf"),

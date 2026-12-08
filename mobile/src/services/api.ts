@@ -23,9 +23,17 @@ const api = axios.create({
 // shortcut: for UI work only; leave it unset (off) for real testing and release builds.
 const USE_MOCKS = process.env.EXPO_PUBLIC_USE_MOCKS === "true";
 
-/** Fire-and-forget ping at app start, so a sleeping backend is awake by the time the farmer asks. */
-export function wakeBackend(): void {
-  if (USE_MOCKS) return;
+// Render's free plan sleeps after 15 minutes without requests; a ping at most this often keeps the cost tiny
+const WAKE_INTERVAL_MS = 10 * 60_000;
+let lastWake = -Infinity;
+
+/**
+ * Fire-and-forget ping at app start and whenever the app returns to the foreground, so a sleeping
+ * backend is awake by the time the farmer asks. Skipped if the last ping was under 10 minutes ago.
+ */
+export function wakeBackend(now = Date.now()): void {
+  if (USE_MOCKS || now - lastWake < WAKE_INTERVAL_MS) return;
+  lastWake = now;
   api.get("/health").catch(() => {});   // failures surface on the real request instead
 }
 

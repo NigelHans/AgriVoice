@@ -13,14 +13,14 @@ from app.core.config import settings
 from app.core.errors import ExternalServiceError
 from app.core.security import require_app_key
 from app.api.v1 import voice, chat, market, weather
-from app.services.price_sync import run_price_sync
+from app.services.price_sync import sync_all_prices
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Lifespan — syncs WFP market prices in a background thread so the server
+# Lifespan — syncs WFP and PSA market prices in a background thread so the server
 # starts accepting requests immediately
 # ---------------------------------------------------------------------------
 @asynccontextmanager
@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
     if not settings.APP_API_KEY:
         logger.warning("APP_API_KEY is not set: voice and chat are open to anyone who can reach this server")
     if settings.PRICE_SYNC_ON_STARTUP:
-        app.state.price_sync_task = asyncio.create_task(asyncio.to_thread(run_price_sync))
+        app.state.price_sync_task = asyncio.create_task(asyncio.to_thread(sync_all_prices))
     yield
 
 

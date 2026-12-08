@@ -105,3 +105,28 @@ def test_history_matches_the_crop_name_exactly(client, fake_supabase):
     db = fake_supabase(respond=lambda filters: [])
     client.get("/api/v1/market/history/Cabbage", params={"days": 365})
     assert ("ilike", ("crop_name", "Cabbage"), {}) in db.market_prices.executed[0]   # not %Cabbage%
+
+
+def test_history_filters_exact_region_on_every_page(client, fake_supabase, monkeypatch):
+    from app.services import market_service
+
+    monkeypatch.setattr(market_service, "PAGE_SIZE", 2)
+    rows = [
+        {"price_date": "2026-07-15", "price_per_kg": 110, "region": "Region I"},
+        {"price_date": "2026-08-15", "price_per_kg": 120, "region": "Region I"},
+        {"price_date": "2026-09-15", "price_per_kg": 125, "region": "Region I"},
+    ]
+
+    def respond(filters):
+        start, end = next(args for op, args, _ in filters if op == "range")
+        return rows[start:end + 1]
+
+    db = fake_supabase(respond=respond)
+    response = client.get("/api/v1/market/history/Onion", params={"days": 365, "region": "Region I"})
+
+    assert response.status_code == 200
+    assert [point["price_per_kg"] for point in response.json()["history"]] == [110, 120, 125]
+    assert len(db.market_prices.executed) == 2
+    for filters in db.market_prices.executed:
+        assert ("eq", ("region", "Region I"), {}) in filters
+        assert [args for op, args, _ in filters if op == "order"] == [("price_date",), ("id",)]

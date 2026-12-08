@@ -21,6 +21,7 @@ async def current_prices(
 async def price_history(
     crop_name: str,
     days: int = Query(30, ge=1, le=365, description="Number of past days to retrieve"),
+    region: str | None = Query(None, description="Exact market region, e.g. 'Region X'"),
 ):
     """Return historical prices for a specific crop (for trend charts)."""
-    return await get_price_history(crop_name=crop_name, days=days)
+    return await get_price_history(crop_name=crop_name, days=days, region=region)

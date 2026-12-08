@@ -103,10 +103,10 @@ export async function fetchMarketPrices(region = "", crop = ""): Promise<CropPri
   return response.data.prices;
 }
 
-export async function fetchPriceHistory(cropName: string, days = 30) {
-  if (USE_MOCKS) return mocks.fetchPriceHistory(cropName, days);
+export async function fetchPriceHistory(cropName: string, days = 30, region?: string) {
+  if (USE_MOCKS) return mocks.fetchPriceHistory(cropName, days, region);
   // Crop names can contain spaces, commas and brackets, e.g. "Rice (regular, milled)"
-  const response = await api.get(`/api/v1/market/history/${encodeURIComponent(cropName)}`, { params: { days } });
+  const response = await api.get(`/api/v1/market/history/${encodeURIComponent(cropName)}`, { params: { days, region } });
   return response.data;
 }
 

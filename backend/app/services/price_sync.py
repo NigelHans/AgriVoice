@@ -6,6 +6,9 @@ into the Supabase `market_prices` table using the documented schema
 
 WFP publishes monthly retail prices per market. For every crop/region/month
 we store the median retail price across that region's markets.
+
+PSA OpenSTAT retail prices (backend/data/psa, see services/psa_prices.py) add the crops WFP
+lacks; run_psa_sync upserts them the same way.
 """
 import logging
 from datetime import datetime, timedelta, timezone
@@ -14,6 +17,7 @@ import pandas as pd
 
 from app.core.config import settings
 from app.core.supabase_client import get_supabase_client
+from app.services.psa_prices import CROPS as PSA_CROPS, DATA_DIR as PSA_DATA_DIR, load_psa_rows
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +53,8 @@ CROP_MAPPING = {
     "Beans (green, fresh)": "Green Bean",
     "Beans (string)": "String Bean",
 }
-CROP_NAMES = sorted(set(CROP_MAPPING.values()))
+# Every crop with market prices; the chat's crop extraction picks from these names
+CROP_NAMES = sorted(set(CROP_MAPPING.values()) | set(PSA_CROPS.values()))
 
 UPSERT_BATCH = 500   # keeps each Supabase request small (a year of 25 crops is ~5,000 rows)
 
@@ -121,9 +126,7 @@ def run_price_sync(csv_source: str = WFP_CSV_URL) -> int:
             logger.warning("Price sync: no usable rows found in the WFP dataset.")
             return 0
 
-        table = get_supabase_client().table("market_prices")
-        for start in range(0, len(rows), UPSERT_BATCH):
-            table.upsert(rows[start:start + UPSERT_BATCH], on_conflict=CONFLICT_COLUMNS).execute()
+        _upsert(rows)
         logger.info("Price sync complete: %d rows upserted (latest %s).", len(rows), max(r["price_date"] for r in rows))
         return len(rows)
     except Exception:
@@ -131,3 +134,32 @@ def run_price_sync(csv_source: str = WFP_CSV_URL) -> int:
         # columns / unique index on crop_name, region, price_date), or RLS blocking writes.
         logger.exception("Price sync failed; existing market_prices rows were left unchanged.")
         return 0
+
+
+def _upsert(rows: list[dict]) -> None:
+    table = get_supabase_client().table("market_prices")
+    for start in range(0, len(rows), UPSERT_BATCH):
+        table.upsert(rows[start:start + UPSERT_BATCH], on_conflict=CONFLICT_COLUMNS).execute()
+
+
+def run_psa_sync(data_dir=PSA_DATA_DIR) -> int:
+    """Upsert the PSA OpenSTAT CSV exports in data_dir. Returns the number of rows written (0 on failure)."""
+    if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+        logger.warning("PSA price sync skipped: SUPABASE_URL / SUPABASE_KEY are not configured.")
+        return 0
+
+    try:
+        synced_at = datetime.now(timezone.utc).isoformat()
+        rows = [{**row, "province": None, "updated_at": synced_at} for row in load_psa_rows(data_dir)]
+        _upsert(rows)
+        logger.info("PSA price sync complete: %d rows upserted (latest %s).", len(rows), max(r["price_date"] for r in rows))
+        return len(rows)
+    except Exception:
+        # A bad export fails before any write; a failure mid-upsert leaves earlier batches written
+        logger.exception("PSA price sync failed; rerun after fixing the cause.")
+        return 0
+
+
+def sync_all_prices() -> int:
+    """WFP then PSA; each logs and returns 0 on failure, so one source failing never blocks the other."""
+    return run_price_sync() + run_psa_sync()

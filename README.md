@@ -81,6 +81,17 @@ scripted requests (HTTP 403). Mock mode (`EXPO_PUBLIC_USE_MOCKS=true`) shows the
 slice in `mobile/src/services/fixtures/psa-prices.json`. Regenerate it with
 `--compact backend/tests/fixtures/psa_pilot_ncr_calabarzon.csv`; a backend test fails if the two drift apart.
 
+#### PSA farmgate prices
+
+Farmgate prices (what farmers are paid at the farm) let the assistant judge a buyer's offer against
+real figures instead of retail prices. The OpenSTAT exports live in `backend/data/psa-farmgate/`,
+and the price sync upserts their last 12 months into the `farmgate_prices` table. Create that table
+once with `backend/database/migrations/004_farmgate_prices.sql`.
+
+**Monthly refresh:** on OpenSTAT, open **Prices → Farmgate Prices (New Series)** and export tables
+01–07 (cereals to fruits) the same way as the retail tables. Replace the files in
+`backend/data/psa-farmgate/`, then commit. In these tables `0.00` means "not reported" and is skipped.
+
 ### 2. Mobile App (Expo)
 In a second terminal:
 ```bash

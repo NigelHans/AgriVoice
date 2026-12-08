@@ -18,7 +18,9 @@ import pandas as pd
 from app.core.config import settings
 from app.core.supabase_client import get_supabase_client
 from app.services.market_service import clear_price_cache
-from app.services.psa_prices import CROPS as PSA_CROPS, DATA_DIR as PSA_DATA_DIR, load_psa_rows
+from app.services.psa_prices import (
+    CROPS as PSA_CROPS, DATA_DIR as PSA_DATA_DIR, FARMGATE_DATA_DIR, load_farmgate_rows, load_psa_rows,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -137,8 +139,8 @@ def run_price_sync(csv_source: str = WFP_CSV_URL) -> int:
         return 0
 
 
-def _upsert(rows: list[dict]) -> None:
-    table = get_supabase_client().table("market_prices")
+def _upsert(rows: list[dict], table_name: str = "market_prices") -> None:
+    table = get_supabase_client().table(table_name)
     for start in range(0, len(rows), UPSERT_BATCH):
         table.upsert(rows[start:start + UPSERT_BATCH], on_conflict=CONFLICT_COLUMNS).execute()
     clear_price_cache()   # the Market list shows the new prices right away
@@ -162,6 +164,24 @@ def run_psa_sync(data_dir=PSA_DATA_DIR) -> int:
         return 0
 
 
+def run_farmgate_sync(data_dir=FARMGATE_DATA_DIR) -> int:
+    """Upsert the PSA farmgate CSV exports into farmgate_prices. Returns rows written (0 on failure)."""
+    if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+        logger.warning("Farmgate price sync skipped: SUPABASE_URL / SUPABASE_KEY are not configured.")
+        return 0
+
+    try:
+        synced_at = datetime.now(timezone.utc).isoformat()
+        rows = [{**row, "updated_at": synced_at} for row in load_farmgate_rows(data_dir)]
+        _upsert(rows, "farmgate_prices")
+        logger.info("Farmgate price sync complete: %d rows upserted (latest %s).", len(rows), max(r["price_date"] for r in rows))
+        return len(rows)
+    except Exception:
+        # Most likely: migration 004 (farmgate_prices table) not applied yet. The chat then uses retail prices.
+        logger.exception("Farmgate price sync failed; apply database/migrations/004 if farmgate_prices is missing.")
+        return 0
+
+
 def sync_all_prices() -> int:
-    """WFP then PSA; each logs and returns 0 on failure, so one source failing never blocks the other."""
-    return run_price_sync() + run_psa_sync()
+    """WFP, PSA retail, then PSA farmgate; each logs and returns 0 on failure, so one never blocks another."""
+    return run_price_sync() + run_psa_sync() + run_farmgate_sync()

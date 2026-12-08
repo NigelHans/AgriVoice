@@ -223,6 +223,44 @@ def lookup_fair_price(crop: str, location: str) -> PriceLookup:
     )
 
 
+class FarmgateLookup(BaseModel):
+    price_per_kg: float
+    region: str
+    price_date: date
+    commodity: str
+    matched_region: bool
+
+
+def lookup_farmgate_price(crop: str, location: str) -> FarmgateLookup | None:
+    """Latest PSA farmgate price for the crop: the farmer's region first, then any region. Never invented."""
+    try:
+        table = get_supabase_client().table("farmgate_prices")
+        crop_name, region = clean_filter_value(crop), clean_filter_value(location)
+        for region_filter in ([region, None] if region else [None]):
+            query = table.select("price_per_kg, region, price_date, commodity").ilike("crop_name", crop_name)
+            if region_filter:
+                query = query.ilike("region", region_filter)
+            row = _latest_price(query)
+            if row is not None:
+                return FarmgateLookup(**row, matched_region=bool(region_filter))
+    except Exception:
+        # Before migration 004 the table doesn't exist: the reply falls back to retail prices only
+        logger.warning("Farmgate lookup failed for crop=%r location=%r", crop, location, exc_info=True)
+    return None
+
+
+def _farmgate_facts(crop: str, location: str, farmgate: FarmgateLookup | None) -> str:
+    if farmgate is None:
+        return "Note: recorded prices are retail; farmgate prices are normally lower, so judge fairness realistically."
+    where = farmgate.region if farmgate.matched_region else (
+        f"{farmgate.region} (none is recorded for {location or 'the farmer’s region'}; tell the farmer this figure "
+        f"is from another region)")
+    return (f"The latest farmgate price, what farmers are paid at the farm, for {crop} ({farmgate.commodity}) "
+            f"in {where} is ₱{farmgate.price_per_kg:.2f}/kg (as of {farmgate.price_date}, source: PSA OpenSTAT). "
+            f"Judge the buyer's offer mainly against this farmgate price; the retail price is what shoppers pay "
+            f"at the market, so a fair farmgate offer is normally well below it.")
+
+
 def _price_facts(crop: str, location: str, price: PriceLookup) -> str:
     if price.status == "matched_region":
         return (f"The latest recorded retail market price for {crop} in {price.region} "
@@ -244,6 +282,7 @@ def _price_facts(crop: str, location: str, price: PriceLookup) -> str:
 async def _negotiation_reply(extraction: QueryExtraction, language: str, location: str) -> AssistantReply:
     crop = extraction.crop
     price = lookup_fair_price(crop, location)
+    farmgate = lookup_farmgate_price(crop, location)
 
     total = None
     if price.price_per_kg is not None and extraction.weight_kg is not None:
@@ -256,9 +295,9 @@ async def _negotiation_reply(extraction: QueryExtraction, language: str, locatio
     prompt = f"""You are AgriVoice, an agricultural economics adviser for small farmers in the Philippines.
 A farmer in {location or 'the Philippines'} has {weight_text} of {crop}. A buyer/middleman offered {offer_text}.
 {_price_facts(crop, location, price)}
-Note: recorded prices are retail; farmgate prices are normally lower, so judge fairness realistically.
+{_farmgate_facts(crop, location, farmgate)}
 
-Write a concise reply. If an offer and a verified price are both known, say clearly
+Write a concise reply. If an offer and a verified price (farmgate or retail) are both known, say clearly
 whether the offer looks fair or underpriced. Suggest a realistic counter-offer goal only when it can be based on
 the figures above, and give 2 short, practical lines the farmer can say out loud to bargain.
 Keep it conversational, encouraging, and actionable.
